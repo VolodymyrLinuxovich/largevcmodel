@@ -9,7 +9,11 @@ vi.mock("@/lib/google/api", () => ({
   getConnectedIntegration: async () => ({ id: "int-1", accountEmail: "me@vc.example", lastSyncedAt: null }),
 }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
-vi.mock("@/lib/domain/relationships", () => ({ advanceLastInteraction: vi.fn(), recalculateRelationshipStrength: vi.fn() }));
+vi.mock("@/lib/domain/relationships", () => ({
+  advanceLastInteraction: vi.fn(),
+  rebuildContactInteractionSummary: vi.fn(),
+  recalculateRelationshipStrength: vi.fn(),
+}));
 vi.mock("@/lib/domain/relationship-health-sync", () => ({
   refreshRelationshipHealthAfterSync: (...args: unknown[]) => refreshHealth(...args),
 }));
