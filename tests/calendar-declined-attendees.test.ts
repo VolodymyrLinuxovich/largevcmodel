@@ -6,7 +6,11 @@ vi.mock("@/lib/google/api", () => ({
   getConnectedIntegration: async () => ({ id: "int-1", accountEmail: "me@fund.com", lastSyncedAt: null }),
   googleFetch: async () => google.payload,
 }));
-vi.mock("@/lib/domain/relationships", () => ({ advanceLastInteraction: async () => undefined, recalculateRelationshipStrength: async () => null }));
+vi.mock("@/lib/domain/relationships", () => ({
+  advanceLastInteraction: async () => undefined,
+  rebuildContactInteractionSummary: async () => undefined,
+  recalculateRelationshipStrength: async () => null,
+}));
 vi.mock("@/lib/domain/relationship-health-sync", () => ({ refreshRelationshipHealthAfterSync: async () => null }));
 
 import { meetingContactEmails, syncGoogleCalendar } from "@/lib/google/calendar";

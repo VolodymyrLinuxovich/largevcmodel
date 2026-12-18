@@ -3,7 +3,11 @@ import "server-only";
 import { ContactInteractionType, IntegrationService, Prisma, PrismaClient } from "@prisma/client";
 import { googleFetch, getConnectedIntegration } from "./api";
 import { audit } from "@/lib/audit";
-import { advanceLastInteraction, recalculateRelationshipStrength } from "@/lib/domain/relationships";
+import {
+  advanceLastInteraction,
+  rebuildContactInteractionSummary,
+  recalculateRelationshipStrength,
+} from "@/lib/domain/relationships";
 import { refreshRelationshipHealthAfterSync } from "@/lib/domain/relationship-health-sync";
 
 type CalendarEventsResponse = {
@@ -68,6 +72,8 @@ export async function syncGoogleCalendar(
 
     let imported = 0;
     const touchedContactIds = new Set<string>();
+    // Contacts that lost an event; their count and last interaction are rebuilt from what remains.
+    const unlinkedContactIds = new Set<string>();
     for (const event of payload.items ?? []) {
       const startsAt = eventDate(event.start);
       const endsAt = eventDate(event.end);
@@ -84,7 +90,9 @@ export async function syncGoogleCalendar(
       if (existingEvent?.contactId && existingEvent.contactId !== matchingContact?.id) {
         // The linked contact left the event, so their health must be recalculated too.
         touchedContactIds.add(existingEvent.contactId);
+        unlinkedContactIds.add(existingEvent.contactId);
       }
+      const newlyLinked = Boolean(matchingContact) && existingEvent?.contactId !== matchingContact?.id;
 
       await prisma.calendarEvent.upsert({
         where: { userId_calendarId_providerEventId: { userId, calendarId: "primary", providerEventId: event.id } },
@@ -120,7 +128,7 @@ export async function syncGoogleCalendar(
         await prisma.contact.update({
           where: { id: matchingContact.id },
           data: {
-            interactionCount: existingEvent ? undefined : { increment: 1 },
+            interactionCount: newlyLinked ? { increment: 1 } : undefined,
           },
         });
         touchedContactIds.add(matchingContact.id);
@@ -189,6 +197,11 @@ export async function syncGoogleCalendar(
       imported += 1;
     }
 
+    const unlinked = Array.from(unlinkedContactIds);
+    await rebuildContactInteractionSummary(prisma, userId, unlinked);
+    for (const contactId of unlinked) {
+      await recalculateRelationshipStrength(prisma, userId, contactId);
+    }
     await refreshRelationshipHealthAfterSync(prisma, userId, Array.from(touchedContactIds), "Google Calendar");
 
     await prisma.integration.update({
